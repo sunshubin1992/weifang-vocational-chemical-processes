@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#030d26">
+  <link rel="icon" href="data:,">
+  <title>3.1 · DOP酯化</title>
+  <style>
+    * { box-sizing: border-box }
+    html,body { margin:0; width:100%; height:100%; background:#030d26; color:white; overflow:hidden; font:16px system-ui,"Microsoft YaHei",sans-serif }
+    #stage { position:fixed; inset:0; display:grid; place-items:center; background:#030d26; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
+    #unity-canvas { display:block; width:100%; height:100%; touch-action:none; outline:none }
+    #status { position:absolute; inset:0; display:grid; align-content:center; justify-items:center; gap:18px; padding:22px; background:#030d26; text-align:center }
+    #status[hidden],button[hidden] { display:none }
+    h1 { font-size:clamp(21px,3vw,32px); margin:0; font-weight:500 }
+    progress { width:min(72vw,360px); height:8px; accent-color:#43d7ff }
+    #message { color:#c1e7ff; margin:0; font-size:15px }
+    button { color:white; background:#042344e6; border:1px solid #57caff; border-radius:18px; padding:7px 13px; cursor:pointer; font:inherit; font-size:14px }
+    #controls { position:absolute; top:calc(8px + env(safe-area-inset-top)); right:calc(8px + env(safe-area-inset-right)); display:flex; gap:6px; touch-action:manipulation }
+    #hint { position:absolute; top:18%; font-size:15px; color:#b9ebff; pointer-events:none }
+    #player { border:0; display:block; position:absolute; transform-origin:0 0 }
+    @media (max-height:520px), (max-width:520px) { #controls button { font-size:12px; padding:6px 10px } }
+  </style>
+</head>
+<body>
+  <main id="stage">
+    <canvas id="unity-canvas" tabindex="0" aria-label="DOP酯化流程考核"></canvas>
+    <section id="status" role="status">
+      <h1>3.1 · DOP酯化</h1>
+      <progress max="100" value="0"></progress>
+      <p id="message">正在加载 0%</p>
+      <button id="retry" hidden>重新加载</button>
+    </section>
+    <div id="hint" hidden>请旋转手机，或点右上角「横屏」</div>
+    <div id="controls">
+      <button id="rotate" hidden>横屏</button>
+      <button id="fullscreen" hidden>全屏</button>
+    </div>
+  </main>
+  <script>
+    const stage = document.getElementById("stage");
+    const canvas = document.getElementById("unity-canvas");
+    const statusPanel = document.getElementById("status");
+    const bar = document.querySelector("progress");
+    const message = document.getElementById("message");
+    const full = document.getElementById("fullscreen");
+    const retry = document.getElementById("retry");
+    const mobile = navigator.maxTouchPoints > 0;
+    const innerPlayer = window.parent !== window && new URLSearchParams(location.search).has("dopPlayer");
+    const rotate = document.getElementById("rotate");
+    const hint = document.getElementById("hint");
+    let manual = false;
+    let player;
+    if (innerPlayer) stage.style.padding = "0";
+    if (mobile && !innerPlayer) {
+      // A real viewport keeps Unity touch coordinates aligned during manual rotation.
+      player = document.createElement("iframe");
+      player.id = "player";
+      player.title = canvas.getAttribute("aria-label");
+      const url = new URL(location.href);
+      url.searchParams.set("dopPlayer", "1");
+      player.src = url.href;
+      statusPanel.remove();
+      canvas.replaceWith(player);
+    }
+    function focusGame() {
+      const target = player ? player.contentDocument?.getElementById("unity-canvas") : canvas;
+      if (target) target.focus({ preventScroll:true });
+    }
+    rotate.onclick = () => { manual = !manual; fit(); focusGame(); };
+    function fit() {
+      const css = getComputedStyle(stage);
+      const view = window.visualViewport;
+      const vw = view ? view.width : window.innerWidth;
+      const vh = view ? view.height : window.innerHeight;
+      const left = parseFloat(css.paddingLeft);
+      const top = parseFloat(css.paddingTop);
+      const w = Math.min(stage.clientWidth, vw) - left - parseFloat(css.paddingRight);
+      const h = Math.min(stage.clientHeight, vh) - top - parseFloat(css.paddingBottom);
+      if (w <= 0 || h <= 0) return;
+      if (player) {
+        const portrait = h > w;
+        const turn = manual && portrait;
+        rotate.hidden = !portrait;
+        rotate.textContent = turn ? "恢复" : "横屏";
+        hint.hidden = !portrait || turn;
+        player.style.width = (turn ? h : w) + "px";
+        player.style.height = (turn ? w : h) + "px";
+        player.style.left = (turn ? left + w : left) + "px";
+        player.style.top = top + "px";
+        player.style.transform = turn ? "rotate(90deg)" : "none";
+        return;
+      }
+      const width = Math.min(w, h * 16 / 9);
+      canvas.style.width = width + "px";
+      canvas.style.height = width * 9 / 16 + "px";
+    }
+    function refreshFull() {
+      const active = document.fullscreenElement || document.webkitFullscreenElement;
+      full.textContent = active ? "退出全屏" : "全屏";
+      fit();
+      focusGame();
+    }
+    full.hidden = innerPlayer || !(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+    full.onclick = async () => {
+      try {
+        if (document.fullscreenElement || document.webkitFullscreenElement) {
+          await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+        } else {
+          await (stage.requestFullscreen || stage.webkitRequestFullscreen).call(stage);
+          if (mobile && screen.orientation && screen.orientation.lock) {
+            await screen.orientation.lock("landscape").catch(() => {});
+          }
+        }
+      } catch (error) {
+        full.textContent = "请在浏览器中全屏";
+      } finally {
+        focusGame();
+      }
+    };
+    document.addEventListener("fullscreenchange", refreshFull);
+    document.addEventListener("webkitfullscreenchange", refreshFull);
+    window.addEventListener("resize", fit);
+    if (window.visualViewport) visualViewport.addEventListener("resize", fit);
+    function settle() {
+      requestAnimationFrame(fit);
+      setTimeout(fit, 350);
+    }
+    window.addEventListener("orientationchange", settle);
+    window.addEventListener("pageshow", settle);
+    if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener("change", settle);
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(stage);
+    fit();
+    if (!player) startUnity();
+    function startUnity() {
+      retry.onclick = () => location.reload();
+      function fail(error) {
+        console.error(error);
+        message.textContent = "加载失败，请检查网络或用系统浏览器打开。";
+        bar.hidden = true;
+        retry.hidden = false;
+      }
+      const loader = document.createElement("script");
+      loader.src = "Build/DOP31.loader.js";
+      loader.onerror = () => fail("Unity loader unavailable");
+      loader.onload = () => createUnityInstance(canvas, {
+        dataUrl: "Build/DOP31.data",
+        frameworkUrl: "Build/DOP31.framework.js",
+        codeUrl: "Build/DOP31.wasm",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "com.DianXingHuaGong.DOP酯化",
+        productName: "DOP酯化",
+        productVersion: "0.1",
+        devicePixelRatio: Math.min(window.devicePixelRatio || 1, mobile ? 2 : 1.5)
+      }, fraction => {
+        bar.value = Math.round(fraction * 100);
+        message.textContent = "正在加载 " + bar.value + "%";
+      }).then(() => {
+        statusPanel.hidden = true;
+        canvas.focus({ preventScroll:true });
+      }).catch(fail);
+      document.head.appendChild(loader);
+    }
+  </script>
+</body>
+</html>
